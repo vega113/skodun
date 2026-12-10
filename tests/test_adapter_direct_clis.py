@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from skodun.adapters import REFUTER_CONTRACT, get_adapter
+from skodun.adapters import NORMAL_STOP_REASONS, REFUTER_CONTRACT, get_adapter
 from skodun.config import EFFORTS, Defaults, Reviewer
 from tests.adapter_conformance import (  # noqa: F401
     AdapterConformance,
@@ -24,8 +24,7 @@ class TestClaudeConformance(AdapterConformance):
         return get_adapter(self.provider_id)
 
     def effort_reject_case(self):
-        return Reviewer(name="f", provider=self.provider_id, model="sonnet",
-                        effort="none"), "effort"
+        return None
 
 
 class TestGeminiConformance(AdapterConformance):
@@ -39,7 +38,7 @@ class TestGeminiConformance(AdapterConformance):
         return tuple(
             (Reviewer(name="f", provider=self.provider_id, model="gemini-3.8-flash",
                       effort=effort), "effort")
-            for effort in sorted(EFFORTS)
+            for effort in sorted(EFFORTS - {"none"})
         )
 
 
@@ -54,7 +53,7 @@ def test_direct_invocation_keeps_prompt_off_argv(
     prompt = tmp_path / "review.prompt.txt"
     prompt.write_text("large private diff", encoding="utf-8")
     adapter = get_adapter(provider)
-    reviewer = Reviewer(name="f", provider=provider, model=model)
+    reviewer = Reviewer(name="f", provider=provider, model=model, effort="none")
     argv = adapter.build_cmd(prompt, reviewer, Defaults(), Path("/project"),
                              REFUTER_CONTRACT)
     assert argv[0] == f"/bin/{binary}"
@@ -72,3 +71,12 @@ def test_direct_invocation_keeps_prompt_off_argv(
         policy = Path(argv[argv.index("--admin-policy") + 1])
         assert 'toolName = "*"' in policy.read_text()
         assert 'decision = "deny"' in policy.read_text()
+
+
+@pytest.mark.parametrize("provider", ["claude-code", "gemini-cli"])
+def test_direct_completion_is_recognized_in_batch_aggregation(provider):
+    from tests.adapter_conformance import load_fixture
+
+    fixture = load_fixture(FIXTURES / provider / "healthy.txt")
+    parsed = get_adapter(provider).parse(fixture.stdout, fixture.stderr)
+    assert parsed.stop_reason in NORMAL_STOP_REASONS

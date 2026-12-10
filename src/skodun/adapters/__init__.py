@@ -97,7 +97,8 @@ def _normal_words(value: "str | frozenset[str]") -> frozenset[str]:
 #: a word to a set from re-introducing that silently.
 NORMAL_STOP_REASONS: frozenset[str] = frozenset().union(
     *(_normal_words(v) for v in
-      (_GROK_NORMAL_STOP, _AGY_NORMAL_STOP, _CODEX_NORMAL_STOP)))
+      (_GROK_NORMAL_STOP, _AGY_NORMAL_STOP, _CODEX_NORMAL_STOP,
+       CLAUDE_COMPLETE, GEMINI_COMPLETE)))
 
 
 # Keyed by PROVIDER, not by adapter name: config names a provider, and one

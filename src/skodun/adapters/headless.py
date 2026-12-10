@@ -1,6 +1,7 @@
 """Shared final-envelope validation for the standalone review CLIs."""
 
 import json
+import os
 from pathlib import Path
 
 from .base import (
@@ -34,13 +35,16 @@ def result(candidate: object, contract: OutputContract,
 
 
 def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
-                     diagnostic: str = "") -> ClassifyResult:
+                     diagnostic: str = "", *, cache_quota: bool = True) -> ClassifyResult:
     if rc == UNAVAILABLE_RC:
         return ClassifyResult("unavailable", "binary", "CLI binary is unavailable")
     # Never let errors in the diff or model response influence fallback.
     # Report the category without copying potentially sensitive CLI output.
     if not parsed.parse_ok:
         errors = (stderr.decode("utf-8", "replace") + "\n" + diagnostic).lower()
+        if "insufficient_g1_credits_balance" in errors:
+            return ClassifyResult("unavailable", "quota",
+                                  "CLI reported exhausted account credits")
         for category, signals in (
             ("quota", ("resource_exhausted", "rate_limit_error",
                        "you've hit your limit", "terminalquotaerror")),
@@ -52,13 +56,23 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
                        "you may not have access to it")),
         ):
             if any(signal in errors for signal in signals):
-                return ClassifyResult("unavailable", category,
+                # Gemini quota can refer to one model and must not block every
+                # reviewer using the CLI.
+                cache_category = ("other" if category == "quota" and not cache_quota
+                                  else category)
+                return ClassifyResult("unavailable", cache_category,
                                       f"CLI reported {category} failure")
     if rc != 0:
         return ClassifyResult("degraded", detail=f"CLI exited with status {rc}")
     if parsed.degraded:
         return ClassifyResult("degraded", detail=parsed.degraded_reason)
     return ClassifyResult("ok")
+
+
+def resolve_cli_binary(env_name: str, default: str) -> str:
+    binary = os.environ.get(env_name) or default
+    # The preflight and spawn must agree even though spawn uses scratch as cwd.
+    return os.path.abspath(binary) if "/" in binary else binary
 
 
 class StdinReviewCLI:

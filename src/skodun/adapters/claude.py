@@ -1,10 +1,9 @@
 """Claude Code print mode with an explicit model and structured output."""
 
-import os
 from pathlib import Path
 
 from .base import REVIEW_CONTRACT, OutputContract
-from .headless import StdinReviewCLI, classify_failure, json_object, result
+from .headless import StdinReviewCLI, classify_failure, json_object, resolve_cli_binary, result
 from ..config import Defaults, Reviewer
 
 CLAUDE_COMPLETE = "claude:success"
@@ -15,7 +14,7 @@ class ClaudeCodeAdapter(StdinReviewCLI):
     provider = "claude-code"
 
     def resolve_binary(self) -> str:
-        return os.environ.get("SKODUN_CLAUDE_BIN") or "claude"
+        return resolve_cli_binary("SKODUN_CLAUDE_BIN", "claude")
 
     def effort_map(self) -> dict[str, str]:
         return {"low": "low", "medium": "medium", "high": "high", "max": "max"}
@@ -28,7 +27,7 @@ class ClaudeCodeAdapter(StdinReviewCLI):
             "--tools", "", "--no-session-persistence", "--model", r.model,
             "--json-schema", contract.json_schema,
         ]
-        if r.effort is not None:
+        if r.effort not in (None, "none"):
             effort = self.effort_map().get(r.effort)
             if effort is None:
                 raise ValueError(f"Claude Code does not support effort {r.effort!r}")

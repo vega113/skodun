@@ -1,10 +1,9 @@
 """Standalone Gemini CLI headless JSON, independent of Antigravity."""
 
-import os
 from pathlib import Path
 
 from .base import REVIEW_CONTRACT, OutputContract
-from .headless import StdinReviewCLI, classify_failure, json_object, result
+from .headless import StdinReviewCLI, classify_failure, json_object, resolve_cli_binary, result
 from ..config import Defaults, Reviewer
 
 GEMINI_COMPLETE = "gemini:response"
@@ -16,14 +15,14 @@ class GeminiCLIAdapter(StdinReviewCLI):
     provider = "gemini-cli"
 
     def resolve_binary(self) -> str:
-        return os.environ.get("SKODUN_GEMINI_BIN") or "gemini"
+        return resolve_cli_binary("SKODUN_GEMINI_BIN", "gemini")
 
     def effort_map(self) -> dict[str, str]:
         return {}
 
     def build_cmd(self, prompt_file: Path, r: Reviewer, d: Defaults, cwd: Path,
                   contract: OutputContract = REVIEW_CONTRACT) -> list[str]:
-        if r.effort is not None:
+        if r.effort not in (None, "none"):
             raise ValueError("Gemini CLI does not support a reviewer effort flag")
         policy = prompt_file.with_suffix(".policy.toml")
         policy.write_text(_DENY_TOOLS, encoding="utf-8")
@@ -60,4 +59,4 @@ class GeminiCLIAdapter(StdinReviewCLI):
                 if isinstance(value := error.get(key), str)
             )
         return classify_failure(rc, self.parse(stdout, stderr, contract),
-                                stderr, diagnostic)
+                                stderr, diagnostic, cache_quota=False)

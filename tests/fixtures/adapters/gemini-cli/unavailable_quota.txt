@@ -3,4 +3,4 @@ category=quota
 --- stdout ---
 
 --- stderr ---
-TerminalQuotaError: You have exhausted your daily quota on this model.
+INSUFFICIENT_G1_CREDITS_BALANCE

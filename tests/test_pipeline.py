@@ -1540,7 +1540,8 @@ def test_cli_routes_to_direct_stdin_reviewer(
         encoding="utf-8",
     )
     cli.chmod(0o700)
-    monkeypatch.setenv(f"SKODUN_{binary.upper()}_BIN", str(cli))
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv(f"SKODUN_{binary.upper()}_BIN", os.path.relpath(cli, repo))
     code, last = _cli(repo, capsys)
     assert code == 0
     assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
