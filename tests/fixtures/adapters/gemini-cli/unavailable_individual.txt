@@ -1,0 +1,6 @@
+rc=1
+category=auth
+--- stdout ---
+
+--- stderr ---
+An unexpected critical error occurred: This client is no longer supported for Gemini Code Assist for individuals.

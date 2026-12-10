@@ -28,7 +28,9 @@ class GeminiCLIAdapter(StdinReviewCLI):
         policy = prompt_file.with_suffix(".policy.toml")
         policy.write_text(_DENY_TOOLS, encoding="utf-8")
         return [
-            self.resolve_binary(), "--model", r.model, "--output-format", "json",
+            # chain runs us in its private scratch directory, never the repo.
+            self.resolve_binary(), "--skip-trust", "--model", r.model,
+            "--output-format", "json",
             "--approval-mode", "plan", "--admin-policy", str(policy),
             "--extensions", "none",
             "--allowed-mcp-server-names", "skodun-no-mcp-servers",

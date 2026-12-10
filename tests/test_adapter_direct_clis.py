@@ -67,6 +67,7 @@ def test_direct_invocation_keeps_prompt_off_argv(
         assert argv[argv.index("--tools") + 1] == ""
         assert "--safe-mode" in argv
     else:
+        assert "--skip-trust" in argv
         assert argv[argv.index("--approval-mode") + 1] == "plan"
         policy = Path(argv[argv.index("--admin-policy") + 1])
         assert 'toolName = "*"' in policy.read_text()
