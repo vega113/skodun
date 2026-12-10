@@ -149,3 +149,14 @@ def test_gemini_rejects_nonregular_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", str(fifo))
     with pytest.raises(ValueError, match="Could not read"):
         get_adapter("gemini-cli").invocation_environment(tmp_path / "prompt.txt")
+
+
+@pytest.mark.parametrize(("provider", "body"), [
+    ("claude-code", b'{"type":"result","subtype":"success","is_error":false,'
+                    b'"structured_output":{"summary":"s","findings":[]},"cost":NaN}'),
+    ("gemini-cli", b'{"stats":{"invalid":NaN},"response":"{\"summary\":\"s\",\"findings\":[]}"}'),
+])
+def test_nonstandard_json_constants_do_not_certify(provider, body):
+    adapter = get_adapter(provider)
+    assert not adapter.parse(body, b"").parse_ok
+    assert adapter.classify(0, body, b"").kind == "degraded"

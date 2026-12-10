@@ -19,9 +19,14 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
 def json_value(raw: bytes | str) -> object:
     try:
-        return json.loads(raw, object_pairs_hook=_unique_keys)
+        return json.loads(raw, object_pairs_hook=_unique_keys,
+                          parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         return None
 
@@ -65,8 +70,10 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
             ("auth", ("failed to authenticate", "invalidnumericprojectiderror",
                       "not logged in", "authentication required", "error authenticating:",
                       "authentication_error", "invalid api key", "invalid x-api-key",
+                      "please set an auth method in your", "no authentication is configured",
                       "you do not have a valid license of this product",
                       "no longer supported for gemini code assist for individuals")),
+            ("harness", ("claude code cannot be launched inside another claude code session",)),
             ("model", ("modelnotfounderror", "model not found",
                        "you may not have access to it")),
         ):
@@ -77,7 +84,7 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
     if not parsed.parse_ok and rc != 0:
         for line in stderr.decode("utf-8", "replace").lower().splitlines():
             if line.startswith(("unknown arguments:", "error: unknown option")):
-                return ClassifyResult("unavailable", "invocation",
+                return ClassifyResult("unavailable", "harness",
                                       "Installed CLI rejected a command-line option")
     if rc != 0:
         return ClassifyResult("degraded", detail=f"CLI exited with status {rc}")
