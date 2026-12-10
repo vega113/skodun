@@ -1,6 +1,7 @@
 """Conformance and invocation tests for the two standalone review CLIs."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -128,3 +129,23 @@ def test_gemini_disables_hooks_without_changing_system_settings(tmp_path, monkey
     }
     assert json.loads(source.read_text()) == original
     assert env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] == str(tmp_path / "system-defaults.json")
+
+
+@pytest.mark.parametrize(("provider", "body"), [
+    ("claude-code", b'{"type":"result","subtype":"success","is_error":false,'
+                    b'"structured_output":{"summary":"s","findings":[{}],"findings":[]}}'),
+    ("gemini-cli", json.dumps({"stats": {}, "response":
+                   '{"summary":"s","findings":[{}],"findings":[]}'}).encode()),
+])
+def test_duplicate_findings_field_does_not_certify(provider, body):
+    adapter = get_adapter(provider)
+    assert not adapter.parse(body, b"").parse_ok
+    assert adapter.classify(0, body, b"").kind == "degraded"
+
+
+def test_gemini_rejects_nonregular_settings(tmp_path, monkeypatch):
+    fifo = tmp_path / "settings.json"
+    os.mkfifo(fifo)
+    monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", str(fifo))
+    with pytest.raises(ValueError, match="Could not read"):
+        get_adapter("gemini-cli").invocation_environment(tmp_path / "prompt.txt")

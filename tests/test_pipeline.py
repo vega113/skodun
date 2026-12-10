@@ -1519,6 +1519,9 @@ def test_cli_routes_to_direct_stdin_reviewer(
     tmp_path, capsys, monkeypatch, provider, binary, model,
 ):
     repo = _repo(tmp_path)
+    if binary == "gemini":
+        monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+                           str(tmp_path / "missing-gemini-settings.json"))
     (repo / ".skodun.toml").write_text(
         '[routing]\nmode = "auto"\npool = ["direct"]\n'
         '[[reviewers]]\nname = "direct"\n'

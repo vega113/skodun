@@ -40,6 +40,7 @@ class ClaudeCodeAdapter(StdinReviewCLI):
             envelope.get("type") == "result"
             and envelope.get("subtype") == "success"
             and envelope.get("is_error") is False
+            and not envelope.get("errors")
             and envelope.get("stop_reason") in ("end_turn", None)
         )
         return result(
@@ -50,8 +51,12 @@ class ClaudeCodeAdapter(StdinReviewCLI):
 
     def classify(self, rc, stdout, stderr, contract=REVIEW_CONTRACT):
         envelope = json_object(stdout)
+        diagnostics = []
+        errors = envelope.get("errors")
+        if isinstance(errors, list):
+            diagnostics.extend(message for message in errors if isinstance(message, str))
         message = envelope.get("result")
-        diagnostic = (message if envelope.get("is_error") is True
-                      and isinstance(message, str) else "")
+        if envelope.get("is_error") is True and isinstance(message, str):
+            diagnostics.append(message)
         return classify_failure(rc, self.parse(stdout, stderr, contract),
-                                stderr, diagnostic)
+                                stderr, "\n".join(diagnostics))

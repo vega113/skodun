@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 from .base import REVIEW_CONTRACT, OutputContract
@@ -33,7 +34,11 @@ class GeminiCLIAdapter(StdinReviewCLI):
             system_path = "/etc/gemini-cli/settings.json"
         source = Path(env.get("GEMINI_CLI_SYSTEM_SETTINGS_PATH") or system_path)
         try:
-            settings = json.loads(source.read_text(encoding="utf-8"))
+            fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK)
+            with os.fdopen(fd, encoding="utf-8") as config:
+                if not stat.S_ISREG(os.fstat(config.fileno()).st_mode):
+                    raise ValueError("Gemini CLI system settings must be a regular file")
+                settings = json.load(config)
         except FileNotFoundError:
             settings = {}
         except (OSError, ValueError, RecursionError):
@@ -51,9 +56,9 @@ class GeminiCLIAdapter(StdinReviewCLI):
         fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as config:
             json.dump(settings, config)
-        if not env.get("GEMINI_CLI_SYSTEM_DEFAULTS_PATH"):
-            env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] = str(
-                source.with_name("system-defaults.json").absolute())
+        defaults = env.get("GEMINI_CLI_SYSTEM_DEFAULTS_PATH")
+        defaults_path = Path(defaults) if defaults else source.with_name("system-defaults.json")
+        env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] = str(defaults_path.absolute())
         env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] = str(destination)
         return env
 

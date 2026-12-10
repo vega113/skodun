@@ -10,9 +10,18 @@ from .base import (
 )
 
 
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def json_value(raw: bytes | str) -> object:
     try:
-        return json.loads(raw)
+        return json.loads(raw, object_pairs_hook=_unique_keys)
     except (ValueError, RecursionError):
         return None
 
@@ -65,6 +74,11 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
                 detail = "quota" if category == "other" else category
                 return ClassifyResult("unavailable", category,
                                       f"CLI reported {detail} failure")
+    if not parsed.parse_ok and rc != 0:
+        for line in stderr.decode("utf-8", "replace").lower().splitlines():
+            if line.startswith(("unknown arguments:", "error: unknown option")):
+                return ClassifyResult("unavailable", "invocation",
+                                      "Installed CLI rejected a command-line option")
     if rc != 0:
         return ClassifyResult("degraded", detail=f"CLI exited with status {rc}")
     if parsed.degraded:
