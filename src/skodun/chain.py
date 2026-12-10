@@ -721,8 +721,11 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                         raise runner.ReviewCancelled("review cancelled before provider launch")
                     if controller is not None:
                         controller.provider_started()
+                    invocation_directory = getattr(adapter, "invocation_directory", None)
+                    run_cwd = (invocation_directory(prompt_file)
+                               if invocation_directory is not None else cwd)
                     result = runner.run_with_watchdog(
-                        cmd, d.timeout_sec, cwd, out_path, err_path,
+                        cmd, d.timeout_sec, run_cwd, out_path, err_path,
                         stdin_path=stdin_path, cancel=cancel)
                 except runner.SpawnError as e:
                     if not _is_executable_spawn_failure(e):

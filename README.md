@@ -34,23 +34,10 @@ review, quota-fallback chains, and cross-provider refutation on top of it; Phase
 adds a pre-push dispatcher with background review, its delivery surface, and an MCP
 server for agent harnesses.** Here is the honest scope:
 
-- What exists: four registered provider adapters (`xai` driving `grok`, `openai`
-  driving `codex`, `google` driving `agy`, `junie` driving the JetBrains `junie`
-  CLI under macOS Seatbelt confinement), per-reviewer quota-fallback chains, an
-  annotation-only refuter pass, the thirteen subcommands below, the SQLite store, the
-  gate, the triage ledger, a one-shot importer for the archive of the previous
-  implementation, a shadow comparison used to check the two against each other, a
-  pre-push dispatcher with a detached background worker and a delivery ledger
-  (`skodun surface`), and a stdio MCP server (`skodun mcp`).
-- What does not: an `anthropic` adapter is declared nowhere in the registry — it is
-  not shipped, so do not configure a reviewer with `provider = "anthropic"` and
-  expect it to run (`skodun providers` will report it `FAILED` and exit `1`). This
-  is a deliberate scope decision, not an unfinished task: driving the `claude` CLI
-  headlessly bills as API usage rather than drawing on a Claude subscription, and
-  the whole premise of skodun is reusing the CLI subscriptions you already pay for.
-  An adapter that quietly moves a user onto metered API billing would work against
-  that. See "Why there is no `anthropic` adapter" below. There is also still no
-  scheduling.
+- Reviewers can use Grok, Codex, Claude Code, Gemini CLI, Antigravity, or
+  JetBrains Junie. Junie runs under macOS Seatbelt confinement. The CLI and
+  stdio MCP share reviewer fallback chains, the annotation-only refuter,
+  the SQLite review store, and triage.
 - Shadow mode means exactly what it says: `shadow-compare` is observational, always
   exits `0`, and blocks nothing. skodun is being watched against the tool it is
   meant to replace, not yet trusted in its place.
@@ -240,6 +227,8 @@ Registered providers:
 | `xai` | `grok` CLI | Subscription CLI |
 | `openai` | `codex` CLI | Subscription CLI — **not** HTTP API |
 | `google` | `agy` CLI | Subscription multi-model CLI |
+| `claude-code` | `claude` CLI | Claude Code headless JSON |
+| `gemini-cli` | `gemini` CLI | Gemini CLI headless JSON |
 | `junie` | JetBrains `junie` CLI | macOS Seatbelt capsule only |
 | `openai-api` | OpenAI **HTTP** Chat Completions | Metered; **bring your own** `OPENAI_API_KEY` |
 
@@ -292,25 +281,27 @@ export SKODUN_OPENAI_API_SPEND_LIMIT_USD_PER_DAY=10
 Full client notes: [`examples/fragments/openai-api.md`](examples/fragments/openai-api.md),
 [`examples/fragments/mcp-server-config.md`](examples/fragments/mcp-server-config.md).
 
-#### Why there is no `anthropic` adapter
+#### Claude Code and Gemini CLI
 
-Not an oversight, and not a half-finished task. skodun exists to reuse the
-provider CLI subscriptions you already pay for — that is the reason it shells out
-to installed binaries instead of linking a provider SDK. Driving the `claude` CLI
-**headlessly** bills as API usage rather than drawing on a Claude subscription, so
-an `anthropic` adapter would quietly move a user from flat-rate to metered billing
-to run the same review. That trade is the project's premise inverted, so the
-adapter is deliberately out of scope for now.
+Use `provider = "claude-code"` for `claude` or `provider = "gemini-cli"`
+for `gemini`. Each reviewer requires an explicit model ID supported by the
+operator's installed CLI and account. Claude Code supports `low`, `medium`,
+`high`, and `max` effort. Leave effort unset for Gemini CLI.
 
-Nothing is stubbed out waiting for it: there is no `adapters/claude.py`, no
-`anthropic` fixture directory, and no registry entry. The conformance suite is the
-registration gate and would fail CI for an adapter registered without one, so the
-absence is enforced rather than assumed. If the CLI's headless billing changes, the
-adapter is a normal task — the contract it would implement is already the same one
-`openai` and `google` satisfy.
+The CLI handles authentication and billing through its own configuration.
+Verify the sign-in, billing mode, and model with a small headless request before
+adding either reviewer to an automatic pool. Both CLIs run in a scratch
+directory and read the review prompt on stdin. Gemini CLI must support
+headless JSON, Plan mode, and `--admin-policy`.
 
-Per-adapter binary overrides: `SKODUN_GROK_BIN`, `SKODUN_CODEX_BIN`,
-`SKODUN_AGY_BIN`, `SKODUN_JUNIE_BIN` (a path, or a bare name resolved on `PATH`;
+To replace Antigravity in an automatic pool, set `[routing].pool` to the
+reviewer names for Claude Code, Gemini CLI, and Codex, and remove Antigravity
+from those reviewers' fallback lists. Codex can be the final fallback for both
+standalone reviewers. The existing `google` provider maps to Antigravity.
+
+Per-adapter binary overrides are `SKODUN_GROK_BIN`, `SKODUN_CODEX_BIN`,
+`SKODUN_CLAUDE_BIN`, `SKODUN_GEMINI_BIN`, `SKODUN_AGY_BIN`, and
+`SKODUN_JUNIE_BIN` (a path, or a bare name resolved on `PATH`;
 unset or empty is treated as "use the default"). `grok` additionally falls back
 to `~/.grok/bin/grok` before `PATH` if that path is executable.
 

@@ -1,0 +1,6 @@
+rc=1
+category=auth
+--- stdout ---
+
+--- stderr ---
+InvalidNumericProjectIdError: Invalid Google Cloud Project ID

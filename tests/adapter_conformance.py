@@ -509,6 +509,10 @@ class AdapterConformance:
         raise NotImplementedError(
             "conformance subclasses must implement `effort_reject_case()`")
 
+    def effort_reject_cases(self) -> tuple[tuple[Reviewer, str], ...]:
+        case = self.effort_reject_case()
+        return (case,) if case is not None else ()
+
     # ---- machinery --------------------------------------------------------
 
     @pytest.fixture(autouse=True)
@@ -899,40 +903,16 @@ class AdapterConformance:
                 f"effort_map()[{canonical!r}] is {cli!r}; a CLI spelling must "
                 f"be a non-empty string")
 
-        case = self.effort_reject_case()
-        if case is None:
-            # Total support claimed — verify it. `"none"` is excluded by
-            # design: it is the opt-out, handled before any lookup, not a CLI
-            # value (see `base.Adapter.effort_map`).
-            missing = sorted((EFFORTS - {_EFFORT_OPT_OUT}) - set(mapping))
-            assert not missing, (
-                f"effort_reject_case() returned None (total support) but "
-                f"effort_map() has no CLI value for {missing}")
-            return
-        reviewer, message = case
-        assert isinstance(reviewer, Reviewer), (
-            "effort_reject_case() must return (Reviewer, str) or None")
-        # `tmp_path`, not a relative path: `build_cmd` may own sidecar files it
-        # writes beside the prompt (codex writes its `--output-schema` there),
-        # and a relative prompt path would put them in whatever directory
-        # pytest was started from the moment an adapter's guard stopped
-        # preceding its writes. A test must not be able to litter the repo.
-        with pytest.raises(ValueError, match=message):
-            a.build_cmd(tmp_path / "prompt.txt", reviewer, Defaults(), tmp_path)
-        # A reject case excuses exactly ONE effort — the one it declares. The
-        # rest of the mapping still has to be total, or an adapter could prove
-        # it refuses `max` loudly and then silently drop `high` as well: the
-        # design spec's "every mapping is pinned by the conformance suite"
-        # would hold for one value and nothing else. This is the same
-        # obligation the `None` branch above carries, minus the declared
-        # exception.
-        excused = {_EFFORT_OPT_OUT, reviewer.effort}
-        missing = sorted((EFFORTS - excused) - set(mapping))
+        excused = {_EFFORT_OPT_OUT}
+        for reviewer, message in self.effort_reject_cases():
+            assert isinstance(reviewer, Reviewer)
+            with pytest.raises(ValueError, match=message):
+                a.build_cmd(tmp_path / "prompt.txt", reviewer, Defaults(), tmp_path)
+            excused.add(reviewer.effort)
+
+        missing = sorted(EFFORTS - excused - set(mapping))
         assert not missing, (
-            f"effort_reject_case() declares only effort {reviewer.effort!r} "
-            f"unsupported, but effort_map() has no CLI value for {missing} "
-            f"either — an unmapped effort is a silent downgrade unless "
-            f"build_cmd refuses it too")
+            f"the adapter must map or explicitly reject efforts {missing}")
 
     # ---- rule 6: finding text is content, never signal ---------------------
 

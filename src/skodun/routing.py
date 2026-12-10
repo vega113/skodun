@@ -78,6 +78,8 @@ _PROVIDER_FAMILIES: dict[str, str] = {
     "openai": "openai",
     "openai-api": "openai",
     "google": "google",
+    "gemini-cli": "google",
+    "claude-code": "anthropic",
     "junie": "junie",
 }
 
@@ -92,6 +94,7 @@ _CLIENT_NAME_FAMILIES: tuple[tuple[str, str], ...] = (
     ("codex", "openai"),
     ("openai", "openai"),
     ("gemini", "google"),
+    ("claude", "anthropic"),
     ("junie", "junie"),
     ("jetbrains", "junie"),
 )

@@ -1,0 +1,73 @@
+"""Conformance and invocation tests for the two standalone review CLIs."""
+
+from pathlib import Path
+
+import pytest
+
+from skodun.adapters import REFUTER_CONTRACT, get_adapter
+from skodun.config import EFFORTS, Defaults, Reviewer
+from tests.adapter_conformance import (  # noqa: F401
+    AdapterConformance,
+    test_coverage_gate_fails_without_a_conformance_subclass,
+    test_every_registered_adapter_has_conformance_coverage,
+    test_load_fixture_rejects_a_malformed_rc,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "adapters"
+
+
+class TestClaudeConformance(AdapterConformance):
+    provider_id = "claude-code"
+    fixture_dir = FIXTURES / "claude-code"
+
+    def adapter(self):
+        return get_adapter(self.provider_id)
+
+    def effort_reject_case(self):
+        return Reviewer(name="f", provider=self.provider_id, model="sonnet",
+                        effort="none"), "effort"
+
+
+class TestGeminiConformance(AdapterConformance):
+    provider_id = "gemini-cli"
+    fixture_dir = FIXTURES / "gemini-cli"
+
+    def adapter(self):
+        return get_adapter(self.provider_id)
+
+    def effort_reject_cases(self):
+        return tuple(
+            (Reviewer(name="f", provider=self.provider_id, model="gemini-3.8-flash",
+                      effort=effort), "effort")
+            for effort in sorted(EFFORTS)
+        )
+
+
+@pytest.mark.parametrize(("provider", "binary", "model"), [
+    ("claude-code", "claude", "claude-sonnet-5-5"),
+    ("gemini-cli", "gemini", "gemini-3.8-flash"),
+])
+def test_direct_invocation_keeps_prompt_off_argv(
+    tmp_path, monkeypatch, provider, binary, model,
+):
+    monkeypatch.setenv(f"SKODUN_{binary.upper()}_BIN", f"/bin/{binary}")
+    prompt = tmp_path / "review.prompt.txt"
+    prompt.write_text("large private diff", encoding="utf-8")
+    adapter = get_adapter(provider)
+    reviewer = Reviewer(name="f", provider=provider, model=model)
+    argv = adapter.build_cmd(prompt, reviewer, Defaults(), Path("/project"),
+                             REFUTER_CONTRACT)
+    assert argv[0] == f"/bin/{binary}"
+    assert argv[argv.index("--model") + 1] == model
+    assert adapter.stdin_from_prompt_file
+    assert adapter.invocation_directory(prompt) == tmp_path
+    assert all("large private diff" not in arg for arg in argv)
+    assert any(REFUTER_CONTRACT.json_schema in arg for arg in argv)
+    if binary == "claude":
+        assert argv[argv.index("--tools") + 1] == ""
+        assert "--safe-mode" in argv
+    else:
+        assert argv[argv.index("--approval-mode") + 1] == "plan"
+        policy = Path(argv[argv.index("--admin-policy") + 1])
+        assert 'toolName = "*"' in policy.read_text()
+        assert 'decision = "deny"' in policy.read_text()

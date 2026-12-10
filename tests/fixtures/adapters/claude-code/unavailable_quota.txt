@@ -1,0 +1,6 @@
+rc=1
+category=quota
+--- stdout ---
+
+--- stderr ---
+API Error: rate_limit_error

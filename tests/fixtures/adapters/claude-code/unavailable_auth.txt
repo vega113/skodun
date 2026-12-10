@@ -1,0 +1,6 @@
+rc=1
+category=auth
+--- stdout ---
+
+--- stderr ---
+Failed to authenticate: OAuth session expired and could not be refreshed

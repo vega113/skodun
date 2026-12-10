@@ -28,6 +28,8 @@ from .base import (
 )
 from .agy import _STATUS_OK as _AGY_NORMAL_STOP
 from .agy import AgyAdapter
+from .claude import CLAUDE_COMPLETE, ClaudeCodeAdapter
+from .gemini import GEMINI_COMPLETE, GeminiCLIAdapter
 from .codex import _TURN_COMPLETED as _CODEX_NORMAL_STOP
 from .codex import CodexAdapter
 from .grok import _STOP_REASON_OK as _GROK_NORMAL_STOP
@@ -106,6 +108,8 @@ _REGISTRY: dict[str, type[Adapter]] = {
     "xai": GrokAdapter,
     "openai": CodexAdapter,
     "google": AgyAdapter,
+    "claude-code": ClaudeCodeAdapter,
+    "gemini-cli": GeminiCLIAdapter,
     "junie": JunieAdapter,
     # Metered HTTP (not the codex subscription CLI). Requires OPENAI_API_KEY.
     "openai-api": OpenAIAPIAdapter,

@@ -1511,6 +1511,41 @@ def test_cli_clean_review_exits_0_with_a_banner(tmp_path, capsys):
     assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
 
 
+@pytest.mark.parametrize(("provider", "binary", "model"), [
+    ("claude-code", "claude", "claude-sonnet-5-5"),
+    ("gemini-cli", "gemini", "gemini-3.8-flash"),
+])
+def test_cli_routes_to_direct_stdin_reviewer(
+    tmp_path, capsys, monkeypatch, provider, binary, model,
+):
+    repo = _repo(tmp_path)
+    (repo / ".skodun.toml").write_text(
+        '[routing]\nmode = "auto"\npool = ["direct"]\n'
+        '[[reviewers]]\nname = "direct"\n'
+        f'provider = "{provider}"\nmodel = "{model}"\n',
+        encoding="utf-8",
+    )
+    payload = {"summary": "reviewed", "findings": []}
+    if binary == "claude":
+        envelope = dict(type="result", subtype="success", is_error=False,
+                        structured_output=payload)
+    else:
+        envelope = dict(response=json.dumps(payload), stats={"models": {model: {}}})
+    cli = tmp_path / binary
+    cli.write_text(
+        '#!/bin/sh\n'
+        'test ! -e .skodun.toml || exit 4\n'
+        'grep -q "^+two" || exit 5\n'
+        + _emit(json.dumps(envelope)) + '\n',
+        encoding="utf-8",
+    )
+    cli.chmod(0o700)
+    monkeypatch.setenv(f"SKODUN_{binary.upper()}_BIN", str(cli))
+    code, last = _cli(repo, capsys)
+    assert code == 0
+    assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
+
+
 def test_cli_findings_exit_1_with_a_banner(tmp_path, capsys):
     _fake_grok(tmp_path, _emit(DIRTY))
     repo = _repo(tmp_path)

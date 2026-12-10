@@ -1,0 +1,6 @@
+rc=1
+category=quota
+--- stdout ---
+
+--- stderr ---
+TerminalQuotaError: You have exhausted your daily quota on this model.
