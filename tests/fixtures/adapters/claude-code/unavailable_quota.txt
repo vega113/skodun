@@ -3,4 +3,4 @@ category=quota
 --- stdout ---
 
 --- stderr ---
-API Error: rate_limit_error
+Your credit balance is too low to access the Anthropic API.

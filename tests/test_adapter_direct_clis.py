@@ -1,5 +1,6 @@
 """Conformance and invocation tests for the two standalone review CLIs."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,7 @@ def test_direct_invocation_keeps_prompt_off_argv(
     if binary == "claude":
         assert argv[argv.index("--tools") + 1] == ""
         assert "--safe-mode" in argv
+        assert argv[argv.index("--effort") + 1] == "low"
     else:
         assert "--skip-trust" in argv
         assert argv[argv.index("--approval-mode") + 1] == "plan"
@@ -80,3 +82,31 @@ def test_direct_completion_is_recognized_in_batch_aggregation(provider):
     fixture = load_fixture(FIXTURES / provider / "healthy.txt")
     parsed = get_adapter(provider).parse(fixture.stdout, fixture.stderr)
     assert parsed.stop_reason in NORMAL_STOP_REASONS
+
+
+@pytest.mark.parametrize(("provider", "binary"), [
+    ("claude-code", "claude"), ("gemini-cli", "gemini"),
+])
+def test_relative_path_entries_resolve_before_scratch(
+    tmp_path, monkeypatch, provider, binary,
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "tools")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    cli = tools / binary
+    cli.touch(mode=0o700)
+    adapter = get_adapter(provider)
+    assert adapter.resolve_binary() == str(cli)
+
+
+@pytest.mark.parametrize(("provider", "envelope"), [
+    ("claude-code", {"type": "result", "subtype": "success", "is_error": False,
+                     "structured_output": {"findings": []}}),
+    ("gemini-cli", {"response": '{"findings":[]}', "stats": {}}),
+])
+def test_incomplete_payload_is_retryable(provider, envelope):
+    adapter = get_adapter(provider)
+    body = json.dumps(envelope).encode()
+    assert adapter.classify(0, body, b"").kind == "degraded"
+    assert not adapter.parse(body, b"").parse_ok

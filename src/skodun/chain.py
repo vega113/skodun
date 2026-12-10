@@ -71,6 +71,7 @@ def _execution_provenance(adapter, provider: str, binary: str) -> dict:
     override = {
         "xai": "SKODUN_GROK_BIN", "openai": "SKODUN_CODEX_BIN",
         "google": "SKODUN_AGY_BIN", "junie": "SKODUN_JUNIE_BIN",
+        "claude-code": "SKODUN_CLAUDE_BIN", "gemini-cli": "SKODUN_GEMINI_BIN",
     }.get(provider)
     source = (f"env:{override}" if override and override in os.environ
               else "provider-default")

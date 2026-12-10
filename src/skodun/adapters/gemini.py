@@ -59,4 +59,4 @@ class GeminiCLIAdapter(StdinReviewCLI):
                 if isinstance(value := error.get(key), str)
             )
         return classify_failure(rc, self.parse(stdout, stderr, contract),
-                                stderr, diagnostic, cache_quota=False)
+                                stderr, diagnostic)

@@ -17,7 +17,7 @@ class ClaudeCodeAdapter(StdinReviewCLI):
         return resolve_cli_binary("SKODUN_CLAUDE_BIN", "claude")
 
     def effort_map(self) -> dict[str, str]:
-        return {"low": "low", "medium": "medium", "high": "high", "max": "max"}
+        return {"none": "low", "low": "low", "medium": "medium", "high": "high", "max": "max"}
 
     def build_cmd(self, prompt_file: Path, r: Reviewer, d: Defaults, cwd: Path,
                   contract: OutputContract = REVIEW_CONTRACT) -> list[str]:
@@ -27,7 +27,7 @@ class ClaudeCodeAdapter(StdinReviewCLI):
             "--tools", "", "--no-session-persistence", "--model", r.model,
             "--json-schema", contract.json_schema,
         ]
-        if r.effort not in (None, "none"):
+        if r.effort is not None:
             effort = self.effort_map().get(r.effort)
             if effort is None:
                 raise ValueError(f"Claude Code does not support effort {r.effort!r}")
