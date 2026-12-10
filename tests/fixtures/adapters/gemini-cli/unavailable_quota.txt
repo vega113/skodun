@@ -1,0 +1,6 @@
+rc=1
+category=other
+--- stdout ---
+
+--- stderr ---
+INSUFFICIENT_G1_CREDITS_BALANCE

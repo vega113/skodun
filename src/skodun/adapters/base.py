@@ -122,6 +122,10 @@ class PromptTooLarge(ValueError):
         self.limit = limit
 
 
+class InvocationUnavailable(ValueError):
+    """This adapter cannot safely launch in the current environment."""
+
+
 @dataclass(frozen=True)
 class ClassifyResult:
     """How the *run* went, independent of whether its output parsed.
@@ -438,6 +442,10 @@ class Adapter(Protocol):
     and `prompt_capability_version` identify that guard in refusal metadata;
     a capability version is not a probed provider CLI version. Unknown-limit
     adapters need no hook; None is no adapter ceiling, not model context size.
+
+    An adapter may provide `invocation_directory(prompt_file)` to run outside
+    the repository while retaining the same prompt and output capture paths.
+    `invocation_environment(prompt_file)` can supply a private child environment.
     """
 
     name: str

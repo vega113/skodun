@@ -1,0 +1,6 @@
+rc=55
+category=auth
+--- stdout ---
+
+--- stderr ---
+Error authenticating: You do not have a valid license of this product.

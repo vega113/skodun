@@ -1,0 +1,6 @@
+rc=1
+category=harness
+--- stdout ---
+
+--- stderr ---
+Unknown arguments: admin-policy, adminPolicy

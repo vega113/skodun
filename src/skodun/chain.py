@@ -38,7 +38,7 @@ from pathlib import Path
 from . import capacity, runner
 from .adapters import (PROMPT_TOO_LARGE_CATEGORY, REVIEW_CONTRACT,
                        UNAVAILABLE_RC, ClassifyResult, OutputContract,
-                       ParseResult, PromptTooLarge, get_adapter)
+                       ParseResult, InvocationUnavailable, PromptTooLarge, get_adapter)
 from .config import Config, Defaults, Reviewer, quota_pool_for
 from .store import Store, _TS_FORMAT
 
@@ -71,6 +71,7 @@ def _execution_provenance(adapter, provider: str, binary: str) -> dict:
     override = {
         "xai": "SKODUN_GROK_BIN", "openai": "SKODUN_CODEX_BIN",
         "google": "SKODUN_AGY_BIN", "junie": "SKODUN_JUNIE_BIN",
+        "claude-code": "SKODUN_CLAUDE_BIN", "gemini-cli": "SKODUN_GEMINI_BIN",
     }.get(provider)
     source = (f"env:{override}" if override and override in os.environ
               else "provider-default")
@@ -685,6 +686,18 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                 try:
                     prompt_file.write_bytes(prompt)
                     cmd = adapter.build_cmd(prompt_file, entry, d, cwd, contract)
+                    invocation_environment = getattr(adapter, "invocation_environment", None)
+                    spawn_options = (
+                        {"env": invocation_environment(prompt_file)}
+                        if invocation_environment is not None else {}
+                    )
+                except InvocationUnavailable as e:
+                    verdict = ClassifyResult("unavailable", "harness", str(e))
+                    attempts.append(_attempt(
+                        n, entry, skipped=str(e), classification=_classification(verdict),
+                        capacity_timing=capacity_timing))
+                    exhausted.append(f"{entry.name}/{entry.provider}: {e}")
+                    break
                 except PromptTooLarge as e:
                     # Defensive build-time guard uses the same refusal shape.
                     # Never remember a prompt-size refusal as provider quota.
@@ -721,9 +734,12 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                         raise runner.ReviewCancelled("review cancelled before provider launch")
                     if controller is not None:
                         controller.provider_started()
+                    invocation_directory = getattr(adapter, "invocation_directory", None)
+                    run_cwd = (invocation_directory(prompt_file)
+                               if invocation_directory is not None else cwd)
                     result = runner.run_with_watchdog(
-                        cmd, d.timeout_sec, cwd, out_path, err_path,
-                        stdin_path=stdin_path, cancel=cancel)
+                        cmd, d.timeout_sec, run_cwd, out_path, err_path,
+                        stdin_path=stdin_path, cancel=cancel, **spawn_options)
                 except runner.SpawnError as e:
                     if not _is_executable_spawn_failure(e):
                         raise

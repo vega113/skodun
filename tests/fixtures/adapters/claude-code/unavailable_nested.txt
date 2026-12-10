@@ -1,0 +1,6 @@
+rc=1
+category=harness
+--- stdout ---
+
+--- stderr ---
+Error: Claude Code cannot be launched inside another Claude Code session.

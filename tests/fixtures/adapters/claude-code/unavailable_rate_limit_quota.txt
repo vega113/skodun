@@ -1,0 +1,6 @@
+rc=1
+category=other
+--- stdout ---
+
+--- stderr ---
+API Error: rate_limit_error

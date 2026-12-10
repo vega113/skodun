@@ -1713,26 +1713,22 @@ effort = "medium"
 # (autouse, above) already pins `SKODUN_DB` and `SKODUN_CONFIG` to tmp paths
 # for every test in this module.
 
-_KNOWN_PROVIDERS = ("google", "openai", "xai")   # the registry, Task 6's
-                                                  # "anthropic" deliberately
-                                                  # absent -- see adapters/__init__.py
+_PROVIDER_BINARY_OVERRIDES = {
+    "claude-code": "SKODUN_CLAUDE_BIN",
+    "gemini-cli": "SKODUN_GEMINI_BIN",
+    "google": "SKODUN_AGY_BIN",
+    "junie": "SKODUN_JUNIE_BIN",
+    "openai": "SKODUN_CODEX_BIN",
+    "xai": "SKODUN_GROK_BIN",
+}
+_KNOWN_PROVIDERS = (*_PROVIDER_BINARY_OVERRIDES, "openai-api")
 
 
 def _no_such_binaries(monkeypatch, tmp_path):
-    """Point every PATH-resolved provider binary at a path that cannot exist.
-
-    `junie` is in here for the same reason as the other three, and its absence
-    was a hole: `resolve_junie_bin` falls back to bare `junie` on PATH, so the
-    answer this helper produced depended on whether the machine running the
-    suite happened to have the junie CLI installed. It does on the developer's
-    Mac, so the count below read 3 there and 4 everywhere else -- a test that
-    passed for a reason having nothing to do with the code under test.
-    """
+    """Point every installed CLI override at a path that cannot exist."""
     missing = tmp_path / "does-not-exist"
-    monkeypatch.setenv("SKODUN_GROK_BIN", str(missing / "grok"))
-    monkeypatch.setenv("SKODUN_CODEX_BIN", str(missing / "codex"))
-    monkeypatch.setenv("SKODUN_AGY_BIN", str(missing / "agy"))
-    monkeypatch.setenv("SKODUN_JUNIE_BIN", str(missing / "junie"))
+    for provider, override in _PROVIDER_BINARY_OVERRIDES.items():
+        monkeypatch.setenv(override, str(missing / provider))
 
 
 def test_providers_lists_every_registered_adapter_even_with_missing_binaries(
@@ -1740,15 +1736,11 @@ def test_providers_lists_every_registered_adapter_even_with_missing_binaries(
     _no_such_binaries(monkeypatch, tmp_path)
     assert main(["providers", "--repo", str(tmp_path)]) == 0
     out = capsys.readouterr().out
-    for provider in _KNOWN_PROVIDERS:
-        assert provider in out, out
-    assert "anthropic" not in out, "Task 6's unregistered provider must not appear"
-    # Four of the five registered adapters resolve to a binary, and
-    # `_no_such_binaries` has pointed all four at nothing: google/agy,
-    # openai/codex, xai/grok and junie. `openai-api` is the fifth and is never
-    # counted here -- it is the HTTP adapter, and the "binary" it reports is the
-    # running interpreter, which is by definition executable.
-    assert out.count("NOT FOUND") == 4
+    rows = dict(line.split(" | ", 1) for line in out.splitlines() if " | " in line)
+    assert set(rows) == set(_KNOWN_PROVIDERS)
+    for provider in _PROVIDER_BINARY_OVERRIDES:
+        assert "NOT FOUND" in rows[provider]
+    assert "NOT FOUND" not in rows["openai-api"]
 
 
 def test_providers_shows_a_found_executable_binary(tmp_path, monkeypatch, capsys):

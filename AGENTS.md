@@ -10,8 +10,8 @@ Human docs: [`README.md`](README.md). Explicit user chat overrides this file.
 ## Project overview
 
 **skodun** is a local, fail-closed code-review pipeline that primarily drives AI
-**CLI tools you already subscribe to** (grok / codex / agy / junie). It also
-ships an explicit, optional metered `openai-api` BYOK adapter with a daily spend
+**CLI tools you already subscribe to** (grok / codex / Claude Code / Gemini CLI /
+agy / junie). It also ships an explicit, optional metered `openai-api` BYOK adapter with a daily spend
 cap; that path is never introduced implicitly by a CLI failure.
 
 | Concern | Contract |
@@ -22,9 +22,9 @@ cap; that path is never introduced implicitly by a CLI failure.
 | Triage | Audited reasons (≥20 chars, no placeholders); `dismiss` / `defer` (filed ref required) / `reopen` |
 | Surfaces | CLI and MCP share the same `services` layer for the review loop |
 
-There is **no** `anthropic` / headless Claude adapter by design. The optional
-`openai-api` path is a separate, explicitly configured product surface, not a
-hidden substitute for a subscription CLI.
+Claude Code and Gemini CLI have explicit provider IDs. The operator owns the
+CLI sign-in and billing configuration. The optional `openai-api` surface
+requires explicit configuration.
 
 Stack: Python ≥ 3.12, **stdlib-only** runtime, **pytest**. Code under
 `src/skodun/`.
@@ -104,8 +104,8 @@ Load-bearing paths agents cannot safely guess:
 2. **`gate.py` / `trust.py`:** do not edit without explicit owner approval. Prefer read-model status (e.g. cancelled over durable `failed` + reason) over new store enums that risk trust drift.
 3. **CLI ↔ MCP parity.** Review-loop verbs go through `services.py` — same wording and status mapping on both surfaces.
 4. **Store migrations.** Additive only; bump `SCHEMA_VERSION` via `_MIGRATIONS`. Never extend frozen Phase-1 `_SCHEMA` for new tables. Use transactional deltas for non-idempotent SQL.
-5. **No `anthropic` adapter** unless the owner reopens that product premise;
-   `openai-api` remains explicit and metered rather than an implicit fallback.
+5. **Explicit provider selection.** CLI failures never introduce a metered
+   adapter unless the operator has explicitly configured it.
 6. **Tests prove the shipped path.** No hard-coded expected values that skip the unit under test; no re-implementation of production logic in tests; do not start past the code under test.
 7. **Legacy FG lock** path/name and three-line `owner` format are interop-critical. Do not rename without a dual-hold bridge.
 8. **Routing is OUTSIDE the fail-closed perimeter, deliberately.** `routing.py`

@@ -1511,6 +1511,79 @@ def test_cli_clean_review_exits_0_with_a_banner(tmp_path, capsys):
     assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
 
 
+@pytest.mark.parametrize(("provider", "binary", "model"), [
+    ("claude-code", "claude", "claude-sonnet-5-5"),
+    ("gemini-cli", "gemini", "gemini-3.8-flash"),
+])
+def test_cli_routes_to_direct_stdin_reviewer(
+    tmp_path, capsys, monkeypatch, provider, binary, model,
+):
+    repo = _repo(tmp_path)
+    if binary == "gemini":
+        from skodun.adapters import gemini
+        monkeypatch.setattr(gemini, "_system_directory", lambda: tmp_path)
+        monkeypatch.delenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", raising=False)
+    (repo / ".skodun.toml").write_text(
+        '[routing]\nmode = "auto"\npool = ["direct"]\n'
+        '[[reviewers]]\nname = "direct"\n'
+        f'provider = "{provider}"\nmodel = "{model}"\n',
+        encoding="utf-8",
+    )
+    payload = {"summary": "reviewed", "findings": []}
+    if binary == "claude":
+        envelope = dict(type="result", subtype="success", is_error=False,
+                        structured_output=payload)
+    else:
+        envelope = dict(response=json.dumps(payload), stats={"models": {model: {}}})
+    cli = tmp_path / binary
+    cli.write_text(
+        '#!/bin/sh\n'
+        'test ! -e .skodun.toml || exit 4\n'
+        'grep -q "^+two" || exit 5\n'
+        + _emit(json.dumps(envelope)) + '\n',
+        encoding="utf-8",
+    )
+    cli.chmod(0o700)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv(f"SKODUN_{binary.upper()}_BIN", os.path.relpath(cli, repo))
+    code, last = _cli(repo, capsys)
+    assert code == 0
+    assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
+
+
+def test_cli_falls_back_when_gemini_site_policy_takes_precedence(
+    tmp_path, capsys, monkeypatch,
+):
+    from skodun.adapters import gemini
+
+    repo = _repo(tmp_path)
+    (repo / ".skodun.toml").write_text(CFG + """
+[routing]
+mode = "auto"
+pool = ["gemini"]
+[[reviewers]]
+name = "gemini"
+provider = "gemini-cli"
+model = "gemini-4-neon"
+fallbacks = ["finder"]
+""", encoding="utf-8")
+    policy = tmp_path / "policies"
+    policy.mkdir()
+    (policy / "site.toml").touch()
+    monkeypatch.setattr(gemini, "_system_directory", lambda: tmp_path)
+    incompatible = tmp_path / "gemini"
+    incompatible.write_text("#!/bin/sh\ntouch \"$(dirname \"$0\")/gemini-ran\"\nexit 1\n")
+    incompatible.chmod(0o700)
+    monkeypatch.setenv("SKODUN_GEMINI_BIN", str(incompatible))
+    _fake_grok(tmp_path, _emit(CLEAN))
+
+    code, last = _cli(repo, capsys)
+
+    assert code == 0
+    assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
+    assert not (tmp_path / "gemini-ran").exists()
+
+
 def test_cli_findings_exit_1_with_a_banner(tmp_path, capsys):
     _fake_grok(tmp_path, _emit(DIRTY))
     repo = _repo(tmp_path)
