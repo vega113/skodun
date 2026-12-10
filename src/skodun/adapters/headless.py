@@ -96,12 +96,11 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
 def resolve_cli_binary(env_name: str, default: str) -> str:
     binary = os.environ.get(env_name) or default
     # The preflight and spawn must agree even though spawn uses scratch as cwd.
-    if "/" not in binary:
-        binary = shutil.which(binary) or binary
+    resolved = binary if "/" in binary else shutil.which(binary)
+    if resolved is None:
+        return binary
     # Keep symlink-sensitive path components such as link/../binary intact.
-    if "/" in binary and not os.path.isabs(binary):
-        return os.path.join(os.getcwd(), binary)
-    return binary
+    return resolved if os.path.isabs(resolved) else os.path.join(os.getcwd(), resolved)
 
 
 class StdinReviewCLI:

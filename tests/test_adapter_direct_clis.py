@@ -88,13 +88,14 @@ def test_direct_completion_is_recognized_in_batch_aggregation(provider):
 @pytest.mark.parametrize(("provider", "binary"), [
     ("claude-code", "claude"), ("gemini-cli", "gemini"),
 ])
+@pytest.mark.parametrize("path_entry", ["tools", ""])
 def test_relative_path_entries_resolve_before_scratch(
-    tmp_path, monkeypatch, provider, binary,
+    tmp_path, monkeypatch, provider, binary, path_entry,
 ):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("PATH", "tools")
-    tools = tmp_path / "tools"
-    tools.mkdir()
+    monkeypatch.setenv("PATH", os.pathsep.join((path_entry, "/no-such-bin")))
+    tools = tmp_path / path_entry
+    tools.mkdir(exist_ok=True)
     cli = tools / binary
     cli.touch(mode=0o700)
     adapter = get_adapter(provider)
@@ -154,7 +155,8 @@ def test_gemini_rejects_nonregular_settings(tmp_path, monkeypatch):
 @pytest.mark.parametrize(("provider", "body"), [
     ("claude-code", b'{"type":"result","subtype":"success","is_error":false,'
                     b'"structured_output":{"summary":"s","findings":[]},"cost":NaN}'),
-    ("gemini-cli", b'{"stats":{"invalid":NaN},"response":"{\"summary\":\"s\",\"findings\":[]}"}'),
+    ("gemini-cli", json.dumps({"stats": {"invalid": float("nan")},
+                               "response": '{"summary":"s","findings":[]}'}).encode()),
 ])
 def test_nonstandard_json_constants_do_not_certify(provider, body):
     adapter = get_adapter(provider)
