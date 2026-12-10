@@ -121,6 +121,7 @@ def test_incomplete_payload_is_retryable(provider, envelope):
     adapter = get_adapter(provider)
     body = json.dumps(envelope).encode()
     assert adapter.classify(0, body, b"").kind == "degraded"
+    assert adapter.classify(0, body, b"Warning: authentication_error").kind == "degraded"
     assert not adapter.parse(body, b"").parse_ok
 
 

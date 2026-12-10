@@ -57,15 +57,14 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
         return ClassifyResult("unavailable", "binary", "CLI binary is unavailable")
     # Never let errors in the diff or model response influence fallback.
     # Report the category without copying potentially sensitive CLI output.
-    if not parsed.parse_ok:
+    if not parsed.parse_ok and parsed.stop_reason is None:
         errors = (stderr.decode("utf-8", "replace") + "\n" + diagnostic).lower()
-        if any(reason in errors for reason in (
-            "insufficient_g1_credits_balance", "credit balance is too low",
-        )):
+        if "credit balance is too low" in errors:
             return ClassifyResult("unavailable", "quota",
                                   "CLI reported exhausted account credits")
         for category, signals in (
             ("other", ("resource_exhausted", "resource has been exhausted", "rate_limit_error",
+                       "insufficient_g1_credits_balance",
                        "you've hit your limit", "terminalquotaerror")),
             ("auth", ("failed to authenticate", "invalidnumericprojectiderror",
                       "not logged in", "authentication required", "error authenticating:",
