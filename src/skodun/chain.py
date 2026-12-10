@@ -38,7 +38,7 @@ from pathlib import Path
 from . import capacity, runner
 from .adapters import (PROMPT_TOO_LARGE_CATEGORY, REVIEW_CONTRACT,
                        UNAVAILABLE_RC, ClassifyResult, OutputContract,
-                       ParseResult, PromptTooLarge, get_adapter)
+                       ParseResult, InvocationUnavailable, PromptTooLarge, get_adapter)
 from .config import Config, Defaults, Reviewer, quota_pool_for
 from .store import Store, _TS_FORMAT
 
@@ -691,6 +691,13 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                         {"env": invocation_environment(prompt_file)}
                         if invocation_environment is not None else {}
                     )
+                except InvocationUnavailable as e:
+                    verdict = ClassifyResult("unavailable", "harness", str(e))
+                    attempts.append(_attempt(
+                        n, entry, skipped=str(e), classification=_classification(verdict),
+                        capacity_timing=capacity_timing))
+                    exhausted.append(f"{entry.name}/{entry.provider}: {e}")
+                    break
                 except PromptTooLarge as e:
                     # Defensive build-time guard uses the same refusal shape.
                     # Never remember a prompt-size refusal as provider quota.

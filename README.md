@@ -292,8 +292,10 @@ The CLI handles authentication and billing through its own configuration.
 Verify the sign-in, billing mode, and model with a small headless request before
 adding either reviewer to an automatic pool. Both CLIs run in a scratch
 directory and read the review prompt on stdin. Gemini CLI must support
-headless JSON, Plan mode, `--admin-policy`, and `--skip-trust` (verified on
-0.73.0). The trust flag applies to Skodun's private scratch directory.
+headless JSON, Plan mode, and `--admin-policy` (verified on 0.73.0). Skodun
+marks only its private scratch workspace as trusted for the review. Gemini
+falls back when a site hook setting or system policy prevents Skodun from
+disabling tools and hooks for the review.
 
 To replace Antigravity in an automatic pool, set `[routing].pool` to the
 reviewer names for Claude Code, Gemini CLI, and Codex, and remove Antigravity

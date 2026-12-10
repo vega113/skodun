@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from skodun.adapters import NORMAL_STOP_REASONS, REFUTER_CONTRACT, get_adapter
+from skodun.adapters import gemini as gemini_module
+from skodun.adapters.base import InvocationUnavailable
 from skodun.config import EFFORTS, Defaults, Reviewer
 from tests.adapter_conformance import (  # noqa: F401
     AdapterConformance,
@@ -16,6 +18,13 @@ from tests.adapter_conformance import (  # noqa: F401
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "adapters"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_gemini_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(gemini_module, "_system_directory", lambda: tmp_path)
+    monkeypatch.delenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", raising=False)
+    monkeypatch.delenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", raising=False)
 
 
 class TestClaudeConformance(AdapterConformance):
@@ -61,7 +70,8 @@ def test_direct_invocation_keeps_prompt_off_argv(
     assert argv[0] == f"/bin/{binary}"
     assert argv[argv.index("--model") + 1] == model
     assert adapter.stdin_from_prompt_file
-    assert adapter.invocation_directory(prompt) == tmp_path
+    directory = adapter.invocation_directory(prompt)
+    assert directory == tmp_path or directory.parent == tmp_path
     assert all("large private diff" not in arg for arg in argv)
     assert any(REFUTER_CONTRACT.json_schema in arg for arg in argv)
     if binary == "claude":
@@ -69,7 +79,7 @@ def test_direct_invocation_keeps_prompt_off_argv(
         assert "--safe-mode" in argv
         assert argv[argv.index("--effort") + 1] == "low"
     else:
-        assert "--skip-trust" in argv
+        assert adapter.invocation_environment(prompt)["GEMINI_CLI_TRUST_WORKSPACE"] == "true"
         assert argv[argv.index("--approval-mode") + 1] == "plan"
         policy = Path(argv[argv.index("--admin-policy") + 1])
         assert 'toolName = "*"' in policy.read_text()
@@ -116,20 +126,38 @@ def test_incomplete_payload_is_retryable(provider, envelope):
 
 def test_gemini_disables_hooks_without_changing_system_settings(tmp_path, monkeypatch):
     source = tmp_path / "settings.json"
-    original = {"hooksConfig": {"enabled": True},
-                "security": {"auth": {"enforcedType": "oauth-personal"}}}
-    source.write_text(json.dumps(original), encoding="utf-8")
+    original = (
+        '{/* Team settings */ "security": {"auth": {"enforcedType": "oauth-personal"}},'
+        '"url": "https://example.test/*string*/"}'
+    )
+    source.write_text(original, encoding="utf-8")
     monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", str(source))
-    monkeypatch.delenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", raising=False)
-    env = get_adapter("gemini-cli").invocation_environment(tmp_path / "prompt.txt")
-    settings_path = Path(env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"])
-    assert settings_path != source
-    assert settings_path.stat().st_mode & 0o777 == 0o600
-    assert json.loads(settings_path.read_text()) == {
-        **original, "hooksConfig": {"enabled": False},
-    }
-    assert json.loads(source.read_text()) == original
-    assert env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] == str(tmp_path / "system-defaults.json")
+    adapter = get_adapter("gemini-cli")
+    prompt = tmp_path / "prompt.txt"
+    reviewer = Reviewer(name="f", provider="gemini-cli", model="gemini-4-neon")
+    adapter.build_cmd(prompt, reviewer, Defaults(), tmp_path)
+    env = adapter.invocation_environment(prompt)
+    assert env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] == str(source)
+    settings = adapter.invocation_directory(prompt) / ".gemini" / "settings.json"
+    assert json.loads(settings.read_text()) == {"hooksConfig": {"enabled": False}}
+    assert source.read_text() == original
+
+
+@pytest.mark.parametrize(("settings_path", "text", "message"), [
+    ("settings.json", '{// enforced\n"hooksConfig": {"enabled": true}}', "require hooks"),
+    ("policies/site.toml", "", "system policies supersede"),
+    ("settings.json", '{"hooksConfig": {},}', "Could not read"),
+])
+def test_gemini_refuses_conflicting_or_invalid_system_settings(
+    tmp_path, settings_path, text, message,
+):
+    source = tmp_path / settings_path
+    source.parent.mkdir(exist_ok=True)
+    source.write_text(text, encoding="utf-8")
+    adapter = get_adapter("gemini-cli")
+    reviewer = Reviewer(name="f", provider="gemini-cli", model="gemini-4-neon")
+    with pytest.raises(InvocationUnavailable, match=message):
+        adapter.build_cmd(tmp_path / "prompt.txt", reviewer, Defaults(), tmp_path)
 
 
 @pytest.mark.parametrize(("provider", "body"), [
@@ -148,8 +176,10 @@ def test_gemini_rejects_nonregular_settings(tmp_path, monkeypatch):
     fifo = tmp_path / "settings.json"
     os.mkfifo(fifo)
     monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", str(fifo))
-    with pytest.raises(ValueError, match="Could not read"):
-        get_adapter("gemini-cli").invocation_environment(tmp_path / "prompt.txt")
+    adapter = get_adapter("gemini-cli")
+    reviewer = Reviewer(name="f", provider="gemini-cli", model="gemini-4-neon")
+    with pytest.raises(InvocationUnavailable, match="Could not read"):
+        adapter.build_cmd(tmp_path / "prompt.txt", reviewer, Defaults(), tmp_path)
 
 
 @pytest.mark.parametrize(("provider", "body"), [

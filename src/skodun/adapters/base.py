@@ -122,6 +122,10 @@ class PromptTooLarge(ValueError):
         self.limit = limit
 
 
+class InvocationUnavailable(ValueError):
+    """This adapter cannot safely launch in the current environment."""
+
+
 @dataclass(frozen=True)
 class ClassifyResult:
     """How the *run* went, independent of whether its output parsed.

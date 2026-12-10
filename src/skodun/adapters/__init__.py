@@ -22,6 +22,7 @@ from .base import (
     UNAVAILABLE_RC,
     Adapter,
     ClassifyResult,
+    InvocationUnavailable,
     OutputContract,
     ParseResult,
     PromptTooLarge,

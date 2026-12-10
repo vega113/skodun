@@ -599,12 +599,14 @@ def test_aggregate_stop_reason_is_a_pure_function_of_the_sub_reviews():
 
 
 def test_every_adapters_own_normal_terminal_value_is_in_the_set():
-    """Assembled from the three adapters' OWN constants, so the aggregation
+    """Assembled from the adapters' own constants, so the aggregation
     rule cannot drift away from what an adapter actually reports -- which is
     exactly how agy's `SUCCESS` came to be read as an abnormal stop."""
     from skodun.adapters import NORMAL_STOP_REASONS
     from skodun.adapters import agy as agy_mod
+    from skodun.adapters import claude as claude_mod
     from skodun.adapters import codex as codex_mod
+    from skodun.adapters import gemini as gemini_mod
     from skodun.adapters import grok as grok_mod
 
     # FLAT, and that is the property with teeth. An adapter may export one
@@ -619,11 +621,12 @@ def test_every_adapters_own_normal_terminal_value_is_in_the_set():
     # the union here would make this test agree with the production code by
     # construction, including when both are wrong.
     for own in (grok_mod._STOP_REASON_OK, agy_mod._STATUS_OK,
-                codex_mod._TURN_COMPLETED):
+                codex_mod._TURN_COMPLETED, claude_mod.CLAUDE_COMPLETE,
+                gemini_mod.GEMINI_COMPLETE):
         words = {own} if isinstance(own, str) else set(own)
         assert words <= NORMAL_STOP_REASONS, (own, NORMAL_STOP_REASONS)
     # ...and nothing else is, so a stray word cannot be waved through as normal.
-    assert len(NORMAL_STOP_REASONS) == 4
+    assert len(NORMAL_STOP_REASONS) == 6
     assert "EndTurn" in NORMAL_STOP_REASONS
     assert "SUCCESS" in NORMAL_STOP_REASONS
 

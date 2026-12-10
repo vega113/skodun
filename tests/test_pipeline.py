@@ -1520,8 +1520,9 @@ def test_cli_routes_to_direct_stdin_reviewer(
 ):
     repo = _repo(tmp_path)
     if binary == "gemini":
-        monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH",
-                           str(tmp_path / "missing-gemini-settings.json"))
+        from skodun.adapters import gemini
+        monkeypatch.setattr(gemini, "_system_directory", lambda: tmp_path)
+        monkeypatch.delenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", raising=False)
     (repo / ".skodun.toml").write_text(
         '[routing]\nmode = "auto"\npool = ["direct"]\n'
         '[[reviewers]]\nname = "direct"\n'
@@ -1548,6 +1549,39 @@ def test_cli_routes_to_direct_stdin_reviewer(
     code, last = _cli(repo, capsys)
     assert code == 0
     assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
+
+
+def test_cli_falls_back_when_gemini_site_policy_takes_precedence(
+    tmp_path, capsys, monkeypatch,
+):
+    from skodun.adapters import gemini
+
+    repo = _repo(tmp_path)
+    (repo / ".skodun.toml").write_text(CFG + """
+[routing]
+mode = "auto"
+pool = ["gemini"]
+[[reviewers]]
+name = "gemini"
+provider = "gemini-cli"
+model = "gemini-4-neon"
+fallbacks = ["finder"]
+""", encoding="utf-8")
+    policy = tmp_path / "policies"
+    policy.mkdir()
+    (policy / "site.toml").touch()
+    monkeypatch.setattr(gemini, "_system_directory", lambda: tmp_path)
+    incompatible = tmp_path / "gemini"
+    incompatible.write_text("#!/bin/sh\ntouch \"$(dirname \"$0\")/gemini-ran\"\nexit 1\n")
+    incompatible.chmod(0o700)
+    monkeypatch.setenv("SKODUN_GEMINI_BIN", str(incompatible))
+    _fake_grok(tmp_path, _emit(CLEAN))
+
+    code, last = _cli(repo, capsys)
+
+    assert code == 0
+    assert last.startswith("SKODUN VERDICT: trustworthy=true findings=0")
+    assert not (tmp_path / "gemini-ran").exists()
 
 
 def test_cli_findings_exit_1_with_a_banner(tmp_path, capsys):
