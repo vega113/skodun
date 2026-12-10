@@ -1,0 +1,5 @@
+rc=1
+category=auth
+--- stdout ---
+{"type":"result","subtype":"success","is_error":true,"result":"API Error: 401 authentication_error: invalid x-api-key"}
+--- stderr ---

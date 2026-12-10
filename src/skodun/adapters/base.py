@@ -441,6 +441,7 @@ class Adapter(Protocol):
 
     An adapter may provide `invocation_directory(prompt_file)` to run outside
     the repository while retaining the same prompt and output capture paths.
+    `invocation_environment(prompt_file)` can supply a private child environment.
     """
 
     name: str

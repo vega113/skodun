@@ -1,6 +1,9 @@
 """Standalone Gemini CLI headless JSON, independent of Antigravity."""
 
+import json
+import os
 from pathlib import Path
+import sys
 
 from .base import REVIEW_CONTRACT, OutputContract
 from .headless import StdinReviewCLI, classify_failure, json_object, resolve_cli_binary, result
@@ -19,6 +22,40 @@ class GeminiCLIAdapter(StdinReviewCLI):
 
     def effort_map(self) -> dict[str, str]:
         return {}
+
+    def invocation_environment(self, prompt_file: Path) -> dict[str, str]:
+        env = dict(os.environ)
+        if sys.platform == "darwin":
+            system_path = "/Library/Application Support/GeminiCli/settings.json"
+        elif sys.platform == "win32":
+            system_path = r"C:\ProgramData\gemini-cli\settings.json"
+        else:
+            system_path = "/etc/gemini-cli/settings.json"
+        source = Path(env.get("GEMINI_CLI_SYSTEM_SETTINGS_PATH") or system_path)
+        try:
+            settings = json.loads(source.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            settings = {}
+        except (OSError, ValueError, RecursionError):
+            raise ValueError("Could not read Gemini CLI system settings") from None
+        if not isinstance(settings, dict):
+            raise ValueError("Gemini CLI system settings must be a JSON object")
+        hooks = settings.get("hooksConfig", {})
+        if not isinstance(hooks, dict):
+            raise ValueError("Gemini CLI hooksConfig must be a JSON object")
+        settings["hooksConfig"] = {**hooks, "enabled": False}
+
+        # Preserve site policy and authentication; disable hooks at the highest
+        # settings precedence. The scratch directory and this file are private.
+        destination = prompt_file.with_suffix(".gemini.settings.json")
+        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as config:
+            json.dump(settings, config)
+        if not env.get("GEMINI_CLI_SYSTEM_DEFAULTS_PATH"):
+            env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] = str(
+                source.with_name("system-defaults.json").absolute())
+        env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] = str(destination)
+        return env
 
     def build_cmd(self, prompt_file: Path, r: Reviewer, d: Defaults, cwd: Path,
                   contract: OutputContract = REVIEW_CONTRACT) -> list[str]:

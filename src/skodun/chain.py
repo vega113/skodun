@@ -686,6 +686,11 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                 try:
                     prompt_file.write_bytes(prompt)
                     cmd = adapter.build_cmd(prompt_file, entry, d, cwd, contract)
+                    invocation_environment = getattr(adapter, "invocation_environment", None)
+                    spawn_options = (
+                        {"env": invocation_environment(prompt_file)}
+                        if invocation_environment is not None else {}
+                    )
                 except PromptTooLarge as e:
                     # Defensive build-time guard uses the same refusal shape.
                     # Never remember a prompt-size refusal as provider quota.
@@ -727,7 +732,7 @@ def run_chain(head: Reviewer, cfg: Config, d: Defaults, prompt: bytes,
                                if invocation_directory is not None else cwd)
                     result = runner.run_with_watchdog(
                         cmd, d.timeout_sec, run_cwd, out_path, err_path,
-                        stdin_path=stdin_path, cancel=cancel)
+                        stdin_path=stdin_path, cancel=cancel, **spawn_options)
                 except runner.SpawnError as e:
                     if not _is_executable_spawn_failure(e):
                         raise

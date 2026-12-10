@@ -110,3 +110,21 @@ def test_incomplete_payload_is_retryable(provider, envelope):
     body = json.dumps(envelope).encode()
     assert adapter.classify(0, body, b"").kind == "degraded"
     assert not adapter.parse(body, b"").parse_ok
+
+
+def test_gemini_disables_hooks_without_changing_system_settings(tmp_path, monkeypatch):
+    source = tmp_path / "settings.json"
+    original = {"hooksConfig": {"enabled": True},
+                "security": {"auth": {"enforcedType": "oauth-personal"}}}
+    source.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.setenv("GEMINI_CLI_SYSTEM_SETTINGS_PATH", str(source))
+    monkeypatch.delenv("GEMINI_CLI_SYSTEM_DEFAULTS_PATH", raising=False)
+    env = get_adapter("gemini-cli").invocation_environment(tmp_path / "prompt.txt")
+    settings_path = Path(env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"])
+    assert settings_path != source
+    assert settings_path.stat().st_mode & 0o777 == 0o600
+    assert json.loads(settings_path.read_text()) == {
+        **original, "hooksConfig": {"enabled": False},
+    }
+    assert json.loads(source.read_text()) == original
+    assert env["GEMINI_CLI_SYSTEM_DEFAULTS_PATH"] == str(tmp_path / "system-defaults.json")

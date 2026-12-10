@@ -55,6 +55,7 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
                        "you've hit your limit", "terminalquotaerror")),
             ("auth", ("failed to authenticate", "invalidnumericprojectiderror",
                       "not logged in", "authentication required", "error authenticating:",
+                      "authentication_error", "invalid api key", "invalid x-api-key",
                       "you do not have a valid license of this product",
                       "no longer supported for gemini code assist for individuals")),
             ("model", ("modelnotfounderror", "model not found",
@@ -74,10 +75,12 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
 def resolve_cli_binary(env_name: str, default: str) -> str:
     binary = os.environ.get(env_name) or default
     # The preflight and spawn must agree even though spawn uses scratch as cwd.
-    if "/" in binary:
-        return os.path.abspath(binary)
-    resolved = shutil.which(binary)
-    return os.path.abspath(resolved) if resolved is not None else binary
+    if "/" not in binary:
+        binary = shutil.which(binary) or binary
+    # Keep symlink-sensitive path components such as link/../binary intact.
+    if "/" in binary and not os.path.isabs(binary):
+        return os.path.join(os.getcwd(), binary)
+    return binary
 
 
 class StdinReviewCLI:
