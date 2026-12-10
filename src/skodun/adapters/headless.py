@@ -65,7 +65,7 @@ def classify_failure(rc: int, parsed: ParseResult, stderr: bytes,
             return ClassifyResult("unavailable", "quota",
                                   "CLI reported exhausted account credits")
         for category, signals in (
-            ("other", ("resource_exhausted", "rate_limit_error",
+            ("other", ("resource_exhausted", "resource has been exhausted", "rate_limit_error",
                        "you've hit your limit", "terminalquotaerror")),
             ("auth", ("failed to authenticate", "invalidnumericprojectiderror",
                       "not logged in", "authentication required", "error authenticating:",
